@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#f7f8fa" />
+    <meta
+      name="description"
+      content="Explore coordinated eye and head motion with an interactive RK-900 portrait and live angle traces."
+    />
+    <title>Gaze dynamics · Motion Lab</title>
+    <link rel="icon" href="assets/mark.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="importmap">
+      { "imports": { "three": "./vendor/three.module.min.js" } }
+    </script>
+    <script type="module" src="src/app.js"></script>
+  </head>
+  <body>
+    <svg class="icons" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+      <symbol id="icon-pulse" viewBox="0 0 24 24"><path d="M2 13h5l3-8 4 14 3-8 2 2h3" /></symbol>
+      <symbol id="icon-sliders" viewBox="0 0 24 24">
+        <path d="M4 7h6m4 0h6M4 17h10m4 0h2" />
+        <circle cx="12" cy="7" r="2" />
+        <circle cx="16" cy="17" r="2" />
+      </symbol>
+      <symbol id="icon-steps" viewBox="0 0 24 24"><path d="M3 17h6v-5h6V6h6" /></symbol>
+      <symbol id="icon-pointer" viewBox="0 0 24 24"><path d="m5 3 14 8-7 2-3 7z" /></symbol>
+      <symbol id="icon-pause" viewBox="0 0 24 24">
+        <path d="M8 5v14M16 5v14" stroke-width="3.5" />
+      </symbol>
+      <symbol id="icon-play" viewBox="0 0 24 24">
+        <path d="m7 4 12 8-12 8z" fill="currentColor" stroke="none" />
+      </symbol>
+      <symbol id="icon-replay" viewBox="0 0 24 24">
+        <path d="M4 5v6h6m-6 0a8 8 0 1 1 1.7 7" />
+      </symbol>
+      <symbol id="icon-expand" viewBox="0 0 24 24">
+        <path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5" />
+      </symbol>
+      <symbol id="icon-info" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="8.5" />
+        <path d="M12 11v5m0-9v1" />
+      </symbol>
+    </svg>
+    <header class="mast">
+      <div class="mast-inner">
+        <div class="brand">
+          <img src="assets/mark.svg" width="31" height="31" alt="" />Motion Lab
+        </div>
+        <div class="course"><span>COMS W4160</span><i></i>Computer Graphics</div>
+      </div>
+    </header>
+    <main>
+      <div class="intro">
+        <h1>Gaze dynamics</h1>
+        <p>Explore how the eyes and head coordinate a shift in attention.</p>
+      </div>
+      <div class="workspace">
+        <section class="viewport" id="viewport" aria-label="Interactive RK-900 portrait">
+          <div
+            class="scene"
+            id="scene"
+            tabindex="0"
+            role="group"
+            aria-label="Gaze portrait. Click or drag to aim. Use the arrow keys to move the target."
+          >
+            <canvas id="portrait" aria-hidden="true"></canvas>
+            <div class="camera-label"><span class="camera-cross"></span>FRONT CAMERA</div>
+            <div class="aim-marker" id="aim-marker" hidden aria-hidden="true"></div>
+            <div class="subject"><span>SUBJECT</span><strong>RK-900</strong></div>
+            <button
+              class="expand"
+              id="expand-scene"
+              title="Expand portrait"
+              aria-label="Expand portrait"
+            >
+              <svg><use href="#icon-expand" /></svg>
+            </button>
+            <div id="loading" class="loading" role="status">Loading portrait…</div>
+          </div>
+          <div class="transport">
+            <button class="playback" id="playback" disabled>
+              <svg><use id="play-icon" href="#icon-pause" /></svg><span id="play-text">Pause</span>
+            </button>
+            <button class="replay" id="replay" disabled>
+              <svg><use href="#icon-replay" /></svg><span id="replay-text">Replay</span>
+            </button>
+            <time id="clock">0.00 s</time>
+          </div>
+        </section>
+        <section class="controls panel" aria-labelledby="control-title">
+          <div class="panel-heading">
+            <svg><use href="#icon-sliders" /></svg>
+            <h2 id="control-title">Target controls</h2>
+          </div>
+          <div class="field-label" id="mode-label">Input mode</div>
+          <div class="segmented" role="group" aria-labelledby="mode-label">
+            <button id="step" aria-pressed="true">
+              <svg><use href="#icon-steps" /></svg>Step test
+            </button>
+            <button id="pointer" aria-pressed="false">
+              <svg><use href="#icon-pointer" /></svg>Free aim
+            </button>
+          </div>
+          <div class="amplitude-row">
+            <span class="field-label" id="amplitude-label">Step amplitude</span>
+            <div class="amplitudes" role="group" aria-labelledby="amplitude-label">
+              <button data-angle="4" aria-pressed="false">4°</button
+              ><button data-angle="30" aria-pressed="true">30°</button>
+            </div>
+          </div>
+          <div class="pad-title">
+            <span class="field-label">Target position</span
+            ><span class="pad-coordinates" id="coordinates">0° / 0°</span>
+          </div>
+          <div
+            class="pad"
+            id="pad"
+            tabindex="0"
+            role="group"
+            aria-label="Target pad. Click, drag, or press arrow keys to set yaw and pitch."
+          >
+            <div class="axis-y"></div>
+            <div class="axis-x"></div>
+            <span class="axis-label label-y">Pitch</span><span class="axis-label label-x">Yaw</span>
+            <span class="pad-marker" id="pad-marker"></span>
+          </div>
+          <p class="hint" id="mode-hint">
+            The target steps left and right. Try 4° to isolate eye movement.
+          </p>
+        </section>
+      </div>
+      <section class="chart panel" aria-labelledby="chart-title">
+        <div class="chart-head">
+          <div>
+            <div class="panel-heading">
+              <svg><use href="#icon-pulse" /></svg>
+              <h2 id="chart-title">Motion trace</h2>
+            </div>
+            <p>Horizontal angle over time</p>
+          </div>
+          <div class="legend" aria-label="Current horizontal angles">
+            <div><i class="key target-key"></i>Target <output id="target-number">0.0°</output></div>
+            <div><i class="key gaze-key"></i>Gaze <output id="gaze-number">0.0°</output></div>
+            <div><i class="key head-key"></i>Head <output id="head-number">0.0°</output></div>
+          </div>
+        </div>
+        <canvas
+          id="trace"
+          role="img"
+          aria-label="Live chart of target angle, binocular gaze direction, and head rotation. Current values are in the legend."
+        ></canvas>
+      </section>
+      <footer>
+        <span>RK-900 gaze study</span>
+        <details>
+          <summary>Project credits</summary>
+          <p>
+            Adapted from the COMS W4160 interactive gaze portrait. The RK-900 character is from
+            <em>Detroit: Become Human</em> by Quantic Dream. XPS model and textures by XXMAUROXX.
+          </p>
+        </details>
+      </footer>
+    </main>
+  </body>
+</html>
