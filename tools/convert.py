@@ -1,6 +1,5 @@
 """Convert the coursework portrait to a textured, self-contained glTF binary."""
 import argparse
-import io
 import json
 import struct
 import subprocess
@@ -8,7 +7,6 @@ import tempfile
 from pathlib import Path
 
 import numpy as np
-from PIL import Image
 
 HERE = Path(__file__).resolve().parent
 ARRAY_TYPES = {"f": 5126, "H": 5123, "B": 5121, "I": 5125}
@@ -94,16 +92,12 @@ def portrait(source, work, output):
     joints = np.fromfile(work / "joints.bin", "<u2").reshape(-1, 4)
     texture_ids = {}
 
-    def texture(name, alpha=False):
+    def texture(name):
         if name in texture_ids:
             return texture_ids[name]
-        image = Image.open(model_dir / name).convert("RGBA" if alpha else "RGB")
-        image.thumbnail((1024, 1024), Image.Resampling.LANCZOS if hasattr(Image, "Resampling") else Image.LANCZOS)
-        stream = io.BytesIO()
-        image.save(stream, "PNG" if alpha else "JPEG", quality=89, optimize=True)
         index = len(doc["images"])
-        doc["images"].append({"bufferView": glb.view(stream.getvalue()), "name": name,
-                              "mimeType": "image/png" if alpha else "image/jpeg"})
+        doc["images"].append({"bufferView": glb.view((model_dir / name).read_bytes()),
+                              "name": name, "mimeType": "image/png"})
         doc["textures"].append({"source": index})
         texture_ids[name] = index
         return index
@@ -117,6 +111,7 @@ def portrait(source, work, output):
         # Compact per-surface buffers keep skinned draws and bounds local.
         attrs = {"POSITION": glb.array(v[:, :3], "f", bounds=True),
                  "NORMAL": glb.array(v[:, 3:6], "f"), "TEXCOORD_0": glb.array(v[:, 6:8], "f"),
+                 "COLOR_0": glb.array(np.rint(255 * v[:, 8:12]), "B", normalized=True),
                  "JOINTS_0": glb.array(joints[used], "H"), "WEIGHTS_0": glb.array(weights[used], "f")}
         alpha = diffuse in {"hairCutout2.png", "brow.png", "lash.png", "band_d.png", "badge_n.png"}
         pbr = {"metallicFactor": 0, "roughnessFactor": .36 if diffuse == "eye.png" else .76}
@@ -124,12 +119,13 @@ def portrait(source, work, output):
         if diffuse == "O_missing.png":
             pbr["baseColorFactor"] = [.01, .56, .82, 1]
             mat["emissiveFactor"] = [.01, .34, .58]
-        else:
-            pbr["baseColorTexture"] = {"index": texture(diffuse, alpha)}
+        pbr["baseColorTexture"] = {"index": texture(diffuse)}
         if alpha:
             mat.update(alphaMode="MASK", alphaCutoff=.34)
         if name.startswith("24_") and len(maps) >= 2 and diffuse != "badge_n.png":
-            mat["normalTexture"] = {"index": texture(maps[1]), "scale": .40}
+            mat["normalTexture"] = {"index": texture(maps[1]), "scale": .48}
+            if len(maps) >= 3:
+                mat["extras"] = {"filmGlossTexture": texture(maps[2])}
         # XPS triangles wind clockwise when viewed along their outward normal.
         local_indices = local_indices.reshape(-1, 3)[:, [0, 2, 1]].ravel()
         indices = glb.array(local_indices, "H" if len(used) < 65536 else "I")

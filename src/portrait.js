@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { GLTFLoader } from '../vendor/loaders/GLTFLoader.js';
 import { clamp } from './dynamics.mjs';
+import { createFilmRenderer } from './film.js';
 
 const rad = Math.PI / 180;
 const upper = [
@@ -37,40 +38,14 @@ const upperWeights = [0.57, 0.99, 1, 0.91, 0.67, 0.45, 0.78, 0.75, 0.51, 0.18];
 const lowerWeights = [0.54, 0.95, 1, 0.9, 0.55, 0.2];
 
 export async function createPortrait(canvas) {
-  const renderer = new T.WebGLRenderer({
-    canvas,
-    antialias: true,
-    alpha: true,
-    powerPreference: 'low-power',
-  });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 1.75));
-  renderer.setClearColor(0x000000, 0);
-  const scene = new T.Scene();
-  const camera = new T.PerspectiveCamera(17, 1, 0.1, 12);
+  const camera = new T.PerspectiveCamera(15.5, 1, 0.1, 20);
   camera.position.set(-0.003, 2.574, 1.77);
-  camera.lookAt(-0.003, 2.512, -0.38);
+  camera.lookAt(-0.003, 2.535, -0.38);
   camera.updateMatrixWorld();
-  const asset = await new GLTFLoader().loadAsync(
-    new URL('../assets/rk900.glb', import.meta.url).href,
-  );
+
+  const asset = await new GLTFLoader().loadAsync(new URL('../assets/rk900.glb', import.meta.url).href);
   const model = asset.scene;
-  model.traverse((object) => {
-    if (!object.isMesh) return;
-    const material = object.material;
-    if (material.alphaTest > 0) material.alphaToCoverage = true;
-    if (material.normalMap) material.normalScale.y *= -1;
-    if (material.name === 'hairCutout2.png') material.color.multiplyScalar(0.65);
-  });
-  scene.add(model);
-  scene.add(new T.HemisphereLight(0xf5f4ff, 0x92857e, 1.45));
-  function light(color, intensity, x, y, z) {
-    const lamp = new T.DirectionalLight(color, intensity);
-    lamp.position.set(x, y, z);
-    scene.add(lamp);
-  }
-  light(0xffede0, 2.8, -2.5, 3.5, 4.5);
-  light(0xaec6ff, 1.05, 3, 1.4, 2);
-  light(0xb5ccff, 2.25, 2, 2, -2);
+  const film = await createFilmRenderer(canvas, camera, asset);
 
   // GLTFLoader normalizes node names for animation bindings.
   const bone = (name) => {
@@ -107,9 +82,6 @@ export async function createPortrait(canvas) {
   const screen = new T.Vector2(),
     angles = new T.Euler(0, 0, 0, 'YXZ'),
     rotation = new T.Quaternion();
-  const meanRay = new T.Vector3(),
-    eyeRotation = new T.Quaternion();
-
   const lookYaw = (v) => Math.atan2(v.x, v.z) / rad;
   const lookPitch = (v) => -Math.atan2(v.y, Math.hypot(v.x, v.z)) / rad;
 
@@ -124,23 +96,6 @@ export async function createPortrait(canvas) {
     direction.subVectors(camera.position, center);
     return { yaw: lookYaw(direction), pitch: lookPitch(direction), distance: direction.length() };
   }
-  function targetFromAngles(yaw, pitch) {
-    const tilt = pitch * rad,
-      turn = yaw * rad;
-    direction.set(
-      Math.sin(turn) * Math.cos(tilt),
-      -Math.sin(tilt),
-      Math.cos(turn) * Math.cos(tilt),
-    );
-    const distance = 0.56 / direction.dot(normal);
-    return { yaw, pitch, distance };
-  }
-  function targetOnScreen(input) {
-    angles.set(input.pitch * rad, input.yaw * rad, 0);
-    target.set(0, 0, input.distance).applyEuler(angles).add(center).project(camera);
-    return [(target.x + 1) / 2, (1 - target.y) / 2];
-  }
-
   function pose(motion) {
     angles.set(motion.head[1] * rad, motion.head[0] * rad, 0);
     rotation.setFromEuler(angles);
@@ -150,7 +105,6 @@ export async function createPortrait(canvas) {
       .set(0, 0, 1 / motion.inverseDistance)
       .applyEuler(angles)
       .add(center);
-    meanRay.set(0, 0, 0);
     for (const eye of eyes) {
       eye.joint.parent.worldToLocal(local.copy(fix)).sub(eye.joint.position);
       const yaw = clamp(lookYaw(local), -27, 27);
@@ -166,27 +120,18 @@ export async function createPortrait(canvas) {
       eye.lower.forEach((joint, i) => {
         joint.rotation.x = bottom * lowerWeights[i] * rad;
       });
-      eye.joint.getWorldQuaternion(eyeRotation);
-      meanRay.add(direction.set(0, 0, 1).applyQuaternion(eyeRotation));
     }
-    return lookYaw(meanRay);
   }
 
   function resize() {
     const { width, height } = canvas.getBoundingClientRect();
     if (!width || !height) return;
-    renderer.setSize(width, height, false);
+    film.resize(width, height);
     camera.aspect = width / height;
+    // On a phone, preserve enough horizontal room for the turning head.
+    camera.fov = 2 * Math.atan(Math.tan(15.5 * rad / 2) * Math.max(1, 0.64 / camera.aspect)) / rad;
     camera.updateProjectionMatrix();
   }
   resize();
-  return {
-    pose,
-    resize,
-    cameraTarget,
-    targetFromPointer,
-    targetFromAngles,
-    targetOnScreen,
-    render: () => renderer.render(scene, camera),
-  };
+  return { pose, resize, cameraTarget, targetFromPointer, render: film.render };
 }

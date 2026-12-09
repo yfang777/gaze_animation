@@ -53,11 +53,3 @@ export class GazeMotion {
     }
   }
 }
-
-// The 8-second experiment holds each target long enough for the head to settle.
-export const duration = 8;
-export function stepYaw(time, amplitude) {
-  if (time >= 1 && time < 3) return amplitude;
-  if (time >= 4 && time < 6) return -amplitude;
-  return 0;
-}
